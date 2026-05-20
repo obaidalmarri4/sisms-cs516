@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>SISMS</title>
+  <script>
+    const token = localStorage.getItem('sisms_token');
+    window.location.href = token ? '/products.html' : '/login.html';
+  </script>
+</head>
+<body></body>
+</html>

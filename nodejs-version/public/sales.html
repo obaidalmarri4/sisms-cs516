@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>SISMS — Sales</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div id="app" class="app-container"></div>
+  <div class="server-tag">Node.js / Express</div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    window.SERVER_NAME = 'Node.js Express';
+    if (!Auth.requireLogin()) {} else init();
+
+    let products = [];
+    let cart = [];
+
+    async function init() {
+      document.getElementById('app').innerHTML = renderSidebar('sales') + `
+        <main class="main">
+          <div class="page-header">
+            <h2>Sales</h2>
+            <span class="badge">Transaction Processing</span>
+          </div>
+
+          <div id="alert" style="display:none;"></div>
+
+          <div class="card">
+            <h3>Record a new sale</h3>
+            <div id="cartItems"></div>
+            <button class="btn-secondary btn-sm" onclick="addCartRow()" style="margin-top:8px;">+ Add item</button>
+            <div style="margin-top:16px;display:flex;justify-content:space-between;align-items:center;">
+              <div><strong>Total: <span id="cartTotal">0.00 SAR</span></strong></div>
+              <button onclick="submitSale()" class="btn-success">Record sale</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Sales history</h3>
+            <div id="salesTable"></div>
+          </div>
+        </main>
+      `;
+      products = await api('GET', '/products');
+      addCartRow();
+      loadSales();
+    }
+
+    function addCartRow() {
+      cart.push({ product_id: products[0]?.id || '', quantity: 1 });
+      renderCart();
+    }
+
+    function removeCartRow(idx) {
+      cart.splice(idx, 1);
+      renderCart();
+    }
+
+    function updateCartItem(idx, field, value) {
+      cart[idx][field] = field === 'quantity' ? parseInt(value, 10) || 1 : parseInt(value, 10);
+      renderCart();
+    }
+
+    function renderCart() {
+      const html = cart.map((item, idx) => {
+        const opts = products.map(p =>
+          `<option value="${p.id}" ${p.id === item.product_id ? 'selected' : ''}>
+             ${p.name} (stock: ${p.quantity}, ${formatMoney(p.price)})
+           </option>`
+        ).join('');
+        const product = products.find(p => p.id === item.product_id);
+        const subtotal = product ? product.price * item.quantity : 0;
+        return `
+          <div class="cart-row">
+            <select onchange="updateCartItem(${idx}, 'product_id', this.value)">${opts}</select>
+            <input type="number" min="1" value="${item.quantity}"
+                   onchange="updateCartItem(${idx}, 'quantity', this.value)">
+            <span style="text-align:right;">${formatMoney(subtotal)}</span>
+            <button class="btn-sm btn-danger" onclick="removeCartRow(${idx})">×</button>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('cartItems').innerHTML = html;
+      const total = cart.reduce((sum, it) => {
+        const p = products.find(p => p.id === it.product_id);
+        return sum + (p ? p.price * it.quantity : 0);
+      }, 0);
+      document.getElementById('cartTotal').textContent = formatMoney(total);
+    }
+
+    async function submitSale() {
+      if (!cart.length) return showAlert('Add at least one item');
+      try {
+        await api('POST', '/sales', { items: cart });
+        showAlert('Sale recorded successfully', 'success');
+        cart = [];
+        products = await api('GET', '/products');
+        addCartRow();
+        loadSales();
+      } catch (err) {
+        showAlert(err.message);
+      }
+    }
+
+    async function loadSales() {
+      try {
+        const sales = await api('GET', '/sales');
+        if (!sales.length) {
+          document.getElementById('salesTable').innerHTML = '<p style="color:#6b7280">No sales recorded yet.</p>';
+          return;
+        }
+        const rows = sales.map(s => `
+          <tr>
+            <td>#${s.id}</td>
+            <td>${formatDate(s.sale_date)}</td>
+            <td>${s.items.length} item(s)</td>
+            <td><strong>${formatMoney(s.total)}</strong></td>
+            <td>
+              <button class="btn-sm btn-secondary" onclick="viewSale(${s.id})">View</button>
+              <button class="btn-sm btn-danger" onclick="deleteSale(${s.id})">Delete</button>
+            </td>
+          </tr>
+        `).join('');
+        document.getElementById('salesTable').innerHTML = `
+          <table>
+            <thead><tr><th>ID</th><th>Date</th><th>Items</th><th>Total</th><th>Actions</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        `;
+      } catch (err) {
+        showAlert(err.message);
+      }
+    }
+
+    async function viewSale(id) {
+      const sale = await api('GET', `/sales/${id}`);
+      const itemList = sale.items.map(i =>
+        `${i.product_name} × ${i.quantity} @ ${formatMoney(i.unit_price)} = ${formatMoney(i.subtotal)}`
+      ).join('\n');
+      alert(`Sale #${sale.id}\nDate: ${formatDate(sale.sale_date)}\nTotal: ${formatMoney(sale.total)}\n\n${itemList}`);
+    }
+
+    async function deleteSale(id) {
+      if (!confirm(`Delete sale #${id}? Stock will be restored.`)) return;
+      try {
+        await api('DELETE', `/sales/${id}`);
+        showAlert('Sale deleted and stock restored', 'success');
+        products = await api('GET', '/products');
+        renderCart();
+        loadSales();
+      } catch (err) {
+        showAlert(err.message);
+      }
+    }
+  </script>
+</body>
+</html>

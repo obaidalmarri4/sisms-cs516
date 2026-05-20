@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>SISMS — Reports</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div id="app" class="app-container"></div>
+  <div class="server-tag">Node.js / Express</div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    window.SERVER_NAME = 'Node.js Express';
+    if (!Auth.requireLogin()) {} else init();
+
+    async function init() {
+      const today = new Date().toISOString().slice(0, 10);
+      const thisMonth = today.slice(0, 7);
+
+      document.getElementById('app').innerHTML = renderSidebar('reports') + `
+        <main class="main">
+          <div class="page-header">
+            <h2>Reports</h2>
+            <span class="badge">Daily & Monthly</span>
+          </div>
+
+          <div id="alert" style="display:none;"></div>
+
+          <div class="card">
+            <h3>Daily report</h3>
+            <div style="display:flex;gap:8px;align-items:end;margin-bottom:16px;">
+              <div><label>Date</label><input type="date" id="dailyDate" value="${today}"></div>
+              <button onclick="loadDaily()">Load</button>
+            </div>
+            <div id="dailyResults"></div>
+          </div>
+
+          <div class="card">
+            <h3>Monthly report</h3>
+            <div style="display:flex;gap:8px;align-items:end;margin-bottom:16px;">
+              <div><label>Month</label><input type="month" id="monthlyMonth" value="${thisMonth}"></div>
+              <button onclick="loadMonthly()">Load</button>
+            </div>
+            <div id="monthlyResults"></div>
+          </div>
+
+          <div class="card">
+            <h3>Low stock products</h3>
+            <div id="lowStock"></div>
+          </div>
+        </main>
+      `;
+      loadDaily();
+      loadMonthly();
+    }
+
+    async function loadDaily() {
+      try {
+        const date = document.getElementById('dailyDate').value;
+        const r = await api('GET', `/reports/daily?date=${date}`);
+
+        document.getElementById('dailyResults').innerHTML = `
+          <div class="stats">
+            <div class="stat-card success">
+              <div class="label">Sales count</div>
+              <div class="value">${r.sales_count}</div>
+            </div>
+            <div class="stat-card">
+              <div class="label">Revenue</div>
+              <div class="value">${formatMoney(r.revenue)}</div>
+            </div>
+          </div>
+          ${r.sales.length ? `
+            <table>
+              <thead><tr><th>ID</th><th>Time</th><th>Total</th></tr></thead>
+              <tbody>${r.sales.map(s => `
+                <tr><td>#${s.id}</td><td>${formatDate(s.sale_date)}</td><td>${formatMoney(s.total)}</td></tr>
+              `).join('')}</tbody>
+            </table>
+          ` : '<p style="color:#6b7280">No sales on this date.</p>'}
+        `;
+
+        renderLowStock(r.low_stock_products);
+      } catch (err) {
+        showAlert(err.message);
+      }
+    }
+
+    async function loadMonthly() {
+      try {
+        const month = document.getElementById('monthlyMonth').value;
+        const r = await api('GET', `/reports/monthly?month=${month}`);
+
+        document.getElementById('monthlyResults').innerHTML = `
+          <div class="stats">
+            <div class="stat-card success">
+              <div class="label">Sales count</div>
+              <div class="value">${r.sales_count}</div>
+            </div>
+            <div class="stat-card">
+              <div class="label">Revenue</div>
+              <div class="value">${formatMoney(r.revenue)}</div>
+            </div>
+          </div>
+          ${r.daily_breakdown.length ? `
+            <table>
+              <thead><tr><th>Day</th><th>Sales</th><th>Revenue</th></tr></thead>
+              <tbody>${r.daily_breakdown.map(d => `
+                <tr><td>${d.day}</td><td>${d.sales_count}</td><td>${formatMoney(d.revenue)}</td></tr>
+              `).join('')}</tbody>
+            </table>
+          ` : '<p style="color:#6b7280">No sales this month.</p>'}
+        `;
+      } catch (err) {
+        showAlert(err.message);
+      }
+    }
+
+    function renderLowStock(items) {
+      const el = document.getElementById('lowStock');
+      if (!items?.length) {
+        el.innerHTML = '<p style="color:#6b7280">No low-stock products.</p>';
+        return;
+      }
+      el.innerHTML = `
+        <table>
+          <thead><tr><th>ID</th><th>Name</th><th>Stock</th><th>Threshold</th></tr></thead>
+          <tbody>${items.map(p => `
+            <tr>
+              <td>${p.id}</td>
+              <td>${p.name}</td>
+              <td><span class="tag low">${p.quantity}</span></td>
+              <td>${p.low_stock_threshold}</td>
+            </tr>
+          `).join('')}</tbody>
+        </table>
+      `;
+    }
+  </script>
+</body>
+</html>

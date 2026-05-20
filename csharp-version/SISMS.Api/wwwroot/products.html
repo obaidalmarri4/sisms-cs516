@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>SISMS — Products</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div id="app" class="app-container"></div>
+  <div class="server-tag">C# / ASP.NET Core</div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    window.SERVER_NAME = 'C# ASP.NET Core';
+    if (!Auth.requireLogin()) {} else init();
+
+    let editingId = null;
+
+    async function init() {
+      document.getElementById('app').innerHTML = renderSidebar('products') + `
+        <main class="main">
+          <div class="page-header">
+            <h2>Products</h2>
+            <span class="badge">Inventory Management</span>
+          </div>
+
+          <div id="alert" style="display:none;"></div>
+
+          <div class="card">
+            <h3 id="formTitle">Add new product</h3>
+            <form id="productForm">
+              <div class="form-grid">
+                <div>
+                  <label>Name *</label>
+                  <input type="text" id="name" required>
+                </div>
+                <div>
+                  <label>Category</label>
+                  <input type="text" id="category">
+                </div>
+                <div>
+                  <label>Supplier</label>
+                  <input type="text" id="supplier">
+                </div>
+                <div>
+                  <label>Price *</label>
+                  <input type="number" id="price" min="0" step="0.01" required>
+                </div>
+                <div>
+                  <label>Quantity *</label>
+                  <input type="number" id="quantity" min="0" required>
+                </div>
+                <div>
+                  <label>Low-stock threshold</label>
+                  <input type="number" id="low_stock_threshold" min="0" value="5">
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button type="submit" id="submitBtn">Add product</button>
+                <button type="button" id="cancelBtn" class="btn-secondary" style="display:none;" onclick="resetForm()">Cancel</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3>All products</h3>
+            <div style="display:flex;gap:8px;margin-bottom:12px;">
+              <input type="text" id="searchInput" placeholder="Search by name or ID..." style="max-width:300px;">
+              <button class="btn-secondary" onclick="loadProducts()">Show all</button>
+            </div>
+            <div id="productsTable"></div>
+          </div>
+        </main>
+      `;
+
+      document.getElementById('productForm').addEventListener('submit', handleSubmit);
+      document.getElementById('searchInput').addEventListener('input', debounce(handleSearch, 250));
+      loadProducts();
+    }
+
+    async function loadProducts() {
+      try {
+        const products = await api('GET', '/products');
+        renderTable(products);
+      } catch (err) {
+        showAlert(err.message);
+      }
+    }
+
+    async function handleSearch(e) {
+      const q = e.target.value.trim();
+      if (!q) return loadProducts();
+      try {
+        const products = await api('GET', '/products/search?q=' + encodeURIComponent(q));
+        renderTable(products);
+      } catch (err) {
+        showAlert(err.message);
+      }
+    }
+
+    function renderTable(products) {
+      if (!products.length) {
+        document.getElementById('productsTable').innerHTML = '<p style="color:#6b7280">No products found.</p>';
+        return;
+      }
+      const rows = products.map(p => `
+        <tr>
+          <td>${p.id}</td>
+          <td><strong>${escapeHtml(p.name)}</strong></td>
+          <td>${escapeHtml(p.category || '-')}</td>
+          <td>${escapeHtml(p.supplier || '-')}</td>
+          <td>${formatMoney(p.price)}</td>
+          <td>
+            ${p.quantity}
+            ${p.quantity <= p.low_stock_threshold
+              ? `<span class="tag low">Low</span>`
+              : `<span class="tag ok">OK</span>`}
+          </td>
+          <td class="actions-cell">
+            <button class="btn-sm btn-secondary" onclick='startEdit(${JSON.stringify(p)})'>Edit</button>
+            <button class="btn-sm btn-danger" onclick="removeProduct(${p.id})">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+
+      document.getElementById('productsTable').innerHTML = `
+        <table>
+          <thead><tr>
+            <th>ID</th><th>Name</th><th>Category</th><th>Supplier</th>
+            <th>Price</th><th>Stock</th><th>Actions</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+    }
+
+    async function handleSubmit(e) {
+      e.preventDefault();
+      const payload = {
+        name: document.getElementById('name').value.trim(),
+        category: document.getElementById('category').value.trim(),
+        supplier: document.getElementById('supplier').value.trim(),
+        price: parseFloat(document.getElementById('price').value),
+        quantity: parseInt(document.getElementById('quantity').value, 10),
+        low_stock_threshold: parseInt(document.getElementById('low_stock_threshold').value || '5', 10)
+      };
+      try {
+        if (editingId) {
+          await api('PUT', `/products/${editingId}`, payload);
+          showAlert('Product updated successfully', 'success');
+        } else {
+          await api('POST', '/products', payload);
+          showAlert('Product added successfully', 'success');
+        }
+        resetForm();
+        loadProducts();
+      } catch (err) {
+        showAlert(err.message);
+      }
+    }
+
+    function startEdit(product) {
+      editingId = product.id;
+      document.getElementById('formTitle').textContent = `Editing product #${product.id}`;
+      document.getElementById('name').value = product.name;
+      document.getElementById('category').value = product.category || '';
+      document.getElementById('supplier').value = product.supplier || '';
+      document.getElementById('price').value = product.price;
+      document.getElementById('quantity').value = product.quantity;
+      document.getElementById('low_stock_threshold').value = product.low_stock_threshold;
+      document.getElementById('submitBtn').textContent = 'Save changes';
+      document.getElementById('cancelBtn').style.display = 'inline-block';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function resetForm() {
+      editingId = null;
+      document.getElementById('productForm').reset();
+      document.getElementById('low_stock_threshold').value = 5;
+      document.getElementById('formTitle').textContent = 'Add new product';
+      document.getElementById('submitBtn').textContent = 'Add product';
+      document.getElementById('cancelBtn').style.display = 'none';
+    }
+
+    async function removeProduct(id) {
+      if (!confirm(`Delete product #${id}?`)) return;
+      try {
+        await api('DELETE', `/products/${id}`);
+        showAlert('Product deleted', 'success');
+        loadProducts();
+      } catch (err) {
+        showAlert(err.message);
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function debounce(fn, delay) {
+      let t;
+      return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), delay); };
+    }
+  </script>
+</body>
+</html>

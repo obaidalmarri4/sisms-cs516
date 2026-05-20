@@ -1,0 +1,19 @@
+{
+  "name": "sisms-nodejs",
+  "version": "1.0.0",
+  "description": "Smart Inventory and Sales Management System - Node.js / Express implementation (CS516 - Event-Driven / Multi-Paradigm)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "author": "Mazen, Osama, Abdullah, Mohammed, Obaid",
+  "license": "MIT",
+  "dependencies": {
+    "bcrypt": "^5.1.1",
+    "better-sqlite3": "^11.5.0",
+    "express": "^4.21.1",
+    "express-validator": "^7.2.0",
+    "jsonwebtoken": "^9.0.2"
+  }
+}

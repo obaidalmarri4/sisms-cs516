@@ -1,0 +1,28 @@
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.env
+.env.local
+
+# C# / .NET
+csharp-version/SISMS.Api/bin/
+csharp-version/SISMS.Api/obj/
+*.user
+*.suo
+.vs/
+
+# SQLite databases (generated on first run)
+*.db
+*.db-shm
+*.db-wal
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
